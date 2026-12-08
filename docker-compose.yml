@@ -1,0 +1,9 @@
+services:
+  attestations:
+    build: .
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./attestations.db:/app/attestations.db
+      - ./generated:/app/generated
+    restart: unless-stopped

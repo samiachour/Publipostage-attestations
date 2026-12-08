@@ -1,0 +1,38 @@
+# Plateforme de publipostage d'attestations
+
+Application Streamlit pour importer des personnes depuis Excel/CSV, gérer des modèles HTML, associer les variables, prévisualiser et générer des PDF.
+
+## Installation
+
+```powershell
+py -3 -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python scripts/init_demo.py
+streamlit run app.py
+```
+
+Ouvrir `http://localhost:8501`.
+
+## Utilisation
+
+1. Importez un fichier XLSX, XLS ou CSV depuis votre appareil, ou collez un lien Google Drive partagé avec l’option « Toute personne disposant du lien ». La taille maximale est de 20 Mo. Pour un classeur multi-feuilles, nommez chaque feuille selon le modèle auquel ses données correspondent.
+2. Dans **Gestion des modèles**, choisissez « Créer un nouveau modèle » ou sélectionnez un modèle enregistré pour modifier son nom et son contenu, puis enregistrez les modifications.
+3. Associez les variables dans **Configuration**.
+4. Vérifiez une personne dans **Prévisualisation**.
+5. Sélectionnez les personnes et générez les PDF.
+6. Re-téléchargez les archives depuis **Historique**.
+
+Les modèles utilisent les variables `{{NOM}}`, `{{PRENOM}}`, `{{CIN}}`, `{{NUM_INSCRIPTION}}`, `{{SPECIALITE}}`, `{{CLASSE}}`, `{{ANNEE_UNIVERSITAIRE}}`, `{{DATE_NAISSANCE}}`, `{{DATE_GENERATION}}`. Toute colonne Excel peut être associée dynamiquement. Lorsqu’un modèle est sélectionné, l’application utilise automatiquement la feuille portant son nom ; la correspondance ignore les espaces de début/fin et la casse.
+
+## Déploiement Linux
+
+```bash
+docker compose up -d --build
+```
+
+Application disponible sur `http://localhost:8501`.
+
+## Données personnelles
+
+Les données importées restent dans la session jusqu'au rechargement de l'application. SQLite conserve uniquement les modèles et les métadonnées d'historique. Les PDF générés sont conservés sous `generated/` jusqu'à suppression manuelle. Limitez l'accès réseau avec un reverse proxy HTTPS et activez l'authentification avant tout usage réel.
