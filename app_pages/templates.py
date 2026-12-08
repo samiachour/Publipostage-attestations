@@ -41,6 +41,7 @@ with left:
 with right:
     st.subheader("Modifier le modèle" if selected else "Créer un modèle")
     editor_key = str(selected_template_id) if selected else "new"
+    selected_settings = get_template_settings(selected_template_id) if selected else {}
     mode = st.radio(
         "Source",
         ["Éditeur HTML", "Importer HTML", "Importer DOCX"],
@@ -51,6 +52,11 @@ with right:
         "Nom du modèle",
         value=selected["name"] if selected else "Attestation personnalisée",
         key=f"template_name_{editor_key}",
+    )
+    quality_code = st.text_input(
+        "Code qualité (affiché verticalement en bas à droite du PDF)",
+        value=selected_settings.get("quality_code", ""),
+        key=f"template_quality_code_{editor_key}",
     )
     content = ""
 
@@ -104,7 +110,8 @@ with right:
         if not name.strip() or not content.strip():
             st.error("Le nom et le contenu sont requis.")
         else:
-            settings = get_template_settings(selected_template_id) if selected else {}
+            settings = selected_settings
+            settings["quality_code"] = quality_code.strip()
             source_path = selected["source_path"] if selected else None
             template_id = save_template(
                 name.strip(),

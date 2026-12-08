@@ -87,6 +87,7 @@ if st.button("Sauvegarder la configuration", icon=":material/save:", type="prima
         "mappings": mappings,
         "fixed_values": fixed_values,
         "missing_rule": missing_rule,
+        "quality_code": template_settings.get("quality_code", ""),
     }
     save_template(
         template["name"],

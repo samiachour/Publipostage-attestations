@@ -3,7 +3,7 @@ import html
 import pandas as pd
 import streamlit as st
 
-from database.db import get_template
+from database.db import get_template, get_template_settings
 from services.data_service import get_data_for_template
 from services.pdf_service import get_pdf_preview
 from services.template_service import apply_conditions, render_template, resolve_row_values
@@ -18,6 +18,7 @@ template = get_template(template_id)
 if template is None:
     st.warning("Le modèle sélectionné n'existe plus.")
     st.stop()
+quality_code = get_template_settings(template_id).get("quality_code", "")
 df = get_data_for_template(
     st.session_state.get("data_sheets", {}),
     template["name"],
@@ -42,7 +43,10 @@ st.subheader("Rendu HTML")
 st.html(rendered)
 
 with st.expander("Prévisualisation PDF"):
-    st.pdf(get_pdf_preview(rendered, title=template["name"]), height=600)
+    st.pdf(
+        get_pdf_preview(rendered, title=template["name"], quality_code=quality_code),
+        height=600,
+    )
 
 st.subheader("Données utilisées")
 st.dataframe(

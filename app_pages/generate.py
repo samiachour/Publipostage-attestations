@@ -4,7 +4,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from database.db import get_template, record_generation
+from database.db import get_template, get_template_settings, record_generation
 from services.data_service import get_data_for_template
 from services.pdf_service import generate_combined_pdf, generate_pdf
 from services.template_service import apply_conditions, render_template, resolve_row_values
@@ -19,6 +19,7 @@ template = get_template(template_id)
 if template is None:
     st.warning("Le modèle sélectionné n'existe plus.")
     st.stop()
+quality_code = get_template_settings(template_id).get("quality_code", "")
 df = get_data_for_template(
     st.session_state.get("data_sheets", {}),
     template["name"],
@@ -63,7 +64,7 @@ if st.button("Générer les attestations", icon=":material/play_arrow:", type="p
         import re
         filename = re.sub(r'[<>:"/\\|?*\x00-\x1F]', "_", filename).strip(" .") or f"Attestation_{progress_index + 1}"
         pdf_path = generated_dir / f"{filename}.pdf"
-        generate_pdf(rendered, pdf_path, filename)
+        generate_pdf(rendered, pdf_path, filename, quality_code=quality_code)
         pdf_paths.append(pdf_path)
         progress.progress((progress_index + 1) / len(indices))
 
@@ -75,7 +76,7 @@ if st.button("Générer les attestations", icon=":material/play_arrow:", type="p
     combined_path = None
     if combined:
         combined_path = generated_dir / "attestations_regroupees.pdf"
-        generate_combined_pdf(rendered_contents, combined_path)
+        generate_combined_pdf(rendered_contents, combined_path, quality_code=quality_code)
 
     with st.expander("Télécharger les attestations individuelles"):
         for pdf_path in pdf_paths:

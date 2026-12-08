@@ -37,7 +37,26 @@ def html_to_plain_text(html: str) -> str:
     return html_module.unescape(text).strip()
 
 
-def generate_pdf(html_content: str, output_path: str | Path, title: str = "Attestation") -> str:
+def _draw_quality_code(page_canvas: canvas.Canvas, quality_code: str, font_name: str) -> None:
+    code = quality_code.strip()
+    if not code:
+        return
+    page_canvas.saveState()
+    try:
+        page_canvas.setFont(font_name, 7)
+        page_canvas.translate(A4[0] - 8 * mm, 12 * mm)
+        page_canvas.rotate(90)
+        page_canvas.drawString(0, 0, code)
+    finally:
+        page_canvas.restoreState()
+
+
+def generate_pdf(
+    html_content: str,
+    output_path: str | Path,
+    title: str = "Attestation",
+    quality_code: str = "",
+) -> str:
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     font_name = register_font()
@@ -78,11 +97,19 @@ def generate_pdf(html_content: str, output_path: str | Path, title: str = "Attes
         story.append(Paragraph(block, heading if index == 0 else body))
         if index == 0:
             story.append(Spacer(1, 4 * mm))
-    doc.build(story)
+
+    def draw_footer(page_canvas, _document):
+        _draw_quality_code(page_canvas, quality_code, font_name)
+
+    doc.build(story, onFirstPage=draw_footer, onLaterPages=draw_footer)
     return str(output_path)
 
 
-def generate_pdf_bytes(html_content: str, title: str = "Attestation") -> bytes:
+def generate_pdf_bytes(
+    html_content: str,
+    title: str = "Attestation",
+    quality_code: str = "",
+) -> bytes:
     buffer = BytesIO()
     font_name = register_font()
     class NumberedCanvas(canvas.Canvas):
@@ -103,15 +130,27 @@ def generate_pdf_bytes(html_content: str, title: str = "Attestation") -> bytes:
     for index, block in enumerate([b.strip() for b in text.split("\n\n") if b.strip()]):
         block = block.replace("\n", "<br/>")
         story.append(Paragraph(block, styles["heading"] if index == 0 else styles["body"]))
-    doc.build(story)
+
+    def draw_footer(page_canvas, _document):
+        _draw_quality_code(page_canvas, quality_code, font_name)
+
+    doc.build(story, onFirstPage=draw_footer, onLaterPages=draw_footer)
     return buffer.getvalue()
 
 
-def get_pdf_preview(html_content: str, title: str = "Attestation") -> bytes:
-    return generate_pdf_bytes(html_content, title)
+def get_pdf_preview(
+    html_content: str,
+    title: str = "Attestation",
+    quality_code: str = "",
+) -> bytes:
+    return generate_pdf_bytes(html_content, title, quality_code)
 
 
-def generate_combined_pdf(contents: list[str], output_path: str | Path) -> str:
+def generate_combined_pdf(
+    contents: list[str],
+    output_path: str | Path,
+    quality_code: str = "",
+) -> str:
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     font_name = register_font()
@@ -131,7 +170,11 @@ def generate_combined_pdf(contents: list[str], output_path: str | Path) -> str:
         for block_index, block in enumerate([b.strip() for b in html_to_plain_text(content).split("\n\n") if b.strip()]):
             block = block.replace("\n", "<br/>")
             story.append(Paragraph(block, styles["heading"] if block_index == 0 else styles["body"]))
-    doc.build(story)
+
+    def draw_footer(page_canvas, _document):
+        _draw_quality_code(page_canvas, quality_code, font_name)
+
+    doc.build(story, onFirstPage=draw_footer, onLaterPages=draw_footer)
     return str(output_path)
 
 

@@ -18,6 +18,7 @@ Ouvrir `http://localhost:8501`.
 
 1. Importez un fichier XLSX, XLS ou CSV depuis votre appareil, ou collez un lien Google Drive partagé avec l’option « Toute personne disposant du lien ». La taille maximale est de 20 Mo. Pour un classeur multi-feuilles, nommez chaque feuille selon le modèle auquel ses données correspondent.
 2. Dans **Gestion des modèles**, choisissez « Créer un nouveau modèle » ou sélectionnez un modèle enregistré pour modifier son nom et son contenu, puis enregistrez les modifications.
+   Vous pouvez aussi saisir un code qualité propre au modèle ; il apparaît verticalement en bas à droite de chaque PDF, y compris l’aperçu et le PDF regroupé.
 3. Associez les variables dans **Configuration**.
 4. Vérifiez une personne dans **Prévisualisation**.
 5. Sélectionnez les personnes et générez les PDF.

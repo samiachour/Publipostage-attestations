@@ -6,6 +6,8 @@ import pandas as pd
 import pytest
 
 from database import db
+from services import pdf_service
+from services.pdf_service import _draw_quality_code
 from services.data_service import (
     extract_google_drive_file_id,
     find_duplicates,
@@ -64,7 +66,11 @@ def test_read_source_keeps_excel_sheets_and_cleans_each_sheet():
 def test_saving_existing_template_updates_it_and_preserves_settings(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "attestations.db")
     db.init_db()
-    settings = {"mappings": {"NOM": "Nom"}, "fixed_values": {"LIEU": "Sousse"}}
+    settings = {
+        "mappings": {"NOM": "Nom"},
+        "fixed_values": {"LIEU": "Sousse"},
+        "quality_code": "Q-2026-01",
+    }
     template_id = db.save_template(
         "Ancien modèle",
         "html",
@@ -88,6 +94,65 @@ def test_saving_existing_template_updates_it_and_preserves_settings(tmp_path, mo
     assert updated["name"] == "Modèle modifié"
     assert updated["content"] == "<p>Nouveau contenu</p>"
     assert db.get_template_settings(template_id) == settings
+
+
+def test_quality_code_is_drawn_vertically_at_bottom_right():
+    class RecordingCanvas:
+        def __init__(self):
+            self.calls = []
+
+        def saveState(self):
+            self.calls.append(("saveState",))
+
+        def setFont(self, font_name, size):
+            self.calls.append(("setFont", font_name, size))
+
+        def translate(self, x, y):
+            self.calls.append(("translate", x, y))
+
+        def rotate(self, angle):
+            self.calls.append(("rotate", angle))
+
+        def drawString(self, x, y, text):
+            self.calls.append(("drawString", x, y, text))
+
+        def restoreState(self):
+            self.calls.append(("restoreState",))
+
+    page_canvas = RecordingCanvas()
+    _draw_quality_code(page_canvas, " Q-2026-01 ", "AppFont")
+
+    assert page_canvas.calls[0] == ("saveState",)
+    assert ("rotate", 90) in page_canvas.calls
+    assert ("drawString", 0, 0, "Q-2026-01") in page_canvas.calls
+    assert page_canvas.calls[-1] == ("restoreState",)
+
+
+def test_quality_code_is_added_to_each_pdf_output(tmp_path, monkeypatch):
+    drawn_codes = []
+    draw_quality_code = pdf_service._draw_quality_code
+
+    def record_quality_code(page_canvas, quality_code, font_name):
+        drawn_codes.append(quality_code)
+        draw_quality_code(page_canvas, quality_code, font_name)
+
+    monkeypatch.setattr(pdf_service, "register_font", lambda: "Helvetica")
+    monkeypatch.setattr(pdf_service, "_draw_quality_code", record_quality_code)
+
+    pdf_path = tmp_path / "attestation.pdf"
+    combined_path = tmp_path / "combined.pdf"
+    pdf_service.generate_pdf("<h1>Attestation</h1>", pdf_path, quality_code="Q-2026")
+    preview = pdf_service.get_pdf_preview("<h1>Attestation</h1>", quality_code="Q-2026")
+    pdf_service.generate_combined_pdf(
+        ["<h1>Attestation</h1>"],
+        combined_path,
+        quality_code="Q-2026",
+    )
+
+    assert pdf_path.is_file()
+    assert preview.startswith(b"%PDF")
+    assert combined_path.is_file()
+    assert drawn_codes == ["Q-2026", "Q-2026", "Q-2026"]
 
 
 def test_template_uses_matching_sheet_or_single_sheet_fallback():
