@@ -17,7 +17,6 @@ from services.assets import (
     template_asset_path,
 )
 from services.data_service import get_data_for_template
-from scripts.create_demo_assets import ensure_demo_templates
 from services.rich_text_editor import rich_text_editor
 from services.template_service import (
     HIDE_MISSING_PARAGRAPHS_RULE,
@@ -27,7 +26,6 @@ from services.template_service import (
 )
 
 
-ensure_demo_templates()
 save_notice = st.session_state.pop("template_save_notice", None)
 if save_notice:
     st.success(save_notice)

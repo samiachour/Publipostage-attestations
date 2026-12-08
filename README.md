@@ -14,6 +14,8 @@ streamlit run app.py
 
 Ouvrir `http://localhost:8501`.
 
+Une base vide reste vide ; pour (re)créer explicitement les modèles et les données de démonstration, exécutez `python scripts/init_demo.py`.
+
 ## Utilisation
 
 1. Importez un fichier XLSX, XLS ou CSV depuis votre appareil, ou collez un lien Google Drive partagé avec l’option « Toute personne disposant du lien ». La taille maximale est de 20 Mo. Pour un classeur multi-feuilles, nommez chaque feuille selon le modèle auquel ses données correspondent.
