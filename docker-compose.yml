@@ -6,4 +6,5 @@ services:
     volumes:
       - ./attestations.db:/app/attestations.db
       - ./generated:/app/generated
+      - ./data:/app/data
     restart: unless-stopped

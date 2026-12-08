@@ -29,9 +29,9 @@ with left:
 with right:
     with st.container(border=True):
         st.markdown("**2. Produire les attestations**")
-        st.caption("Associez les colonnes, prévisualisez puis générez.")
-        if st.button("Configurer le publipostage", icon=":material/tune:", width="stretch"):
-            st.switch_page("app_pages/mapping.py")
+        st.caption("Choisissez un modèle, associez les colonnes, puis prévisualisez et générez.")
+        if st.button("Choisir un modèle", icon=":material/tune:", width="stretch"):
+            st.switch_page("app_pages/templates.py")
 
 if generations:
     st.subheader("Activité récente")

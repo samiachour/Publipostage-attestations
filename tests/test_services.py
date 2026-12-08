@@ -4,9 +4,12 @@ from unittest.mock import patch
 
 import pandas as pd
 import pytest
+from PIL import Image
+from pypdf import PdfReader
 
 from database import db
 from services import pdf_service
+from services.assets import normalize_image
 from services.pdf_service import _draw_quality_code
 from services.data_service import (
     extract_google_drive_file_id,
@@ -16,8 +19,21 @@ from services.data_service import (
     read_google_drive_source,
     read_source,
 )
-from services.template_service import extract_variables, render_template
-from services.template_service import apply_conditions, find_auto_mapping, normalize_name, resolve_row_values
+from services.template_service import (
+    HIDE_MISSING_PARAGRAPHS_RULE,
+    apply_conditions,
+    extract_variables,
+    find_auto_mapping,
+    normalize_name,
+    render_template,
+    resolve_row_values,
+    sanitize_template_html,
+)
+from services.verification_service import (
+    build_verification_url,
+    create_qr_png,
+    normalize_verification_base_url,
+)
 
 
 def test_extract_and_render_variables():
@@ -96,6 +112,89 @@ def test_saving_existing_template_updates_it_and_preserves_settings(tmp_path, mo
     assert db.get_template_settings(template_id) == settings
 
 
+def test_issued_attestations_have_unique_yearly_numbers_and_verification_tokens(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "attestations.db")
+    db.init_db()
+
+    first = db.issue_attestation(1, "Modèle A")
+    second = db.issue_attestation(2, "Modèle B")
+
+    assert first["serial_number"].startswith(f"ATT-{first['issue_year']}-")
+    assert second["sequence_number"] == first["sequence_number"] + 1
+    assert first["verification_token"] != second["verification_token"]
+    assert db.get_verification_record(first["verification_token"]) is None
+
+    db.mark_attestation_issued(first["id"])
+    verified = db.get_verification_record(first["verification_token"])
+    assert verified["serial_number"] == first["serial_number"]
+    assert verified["template_name"] == "Modèle A"
+
+
+def test_verification_url_requires_a_public_https_url():
+    assert normalize_verification_base_url("https://example.org/app/") == "https://example.org/app"
+    assert build_verification_url("https://example.org/app", "token/1") == (
+        "https://example.org/app/verify?token=token%2F1"
+    )
+    with pytest.raises(ValueError, match="HTTPS"):
+        normalize_verification_base_url("http://example.org")
+    assert normalize_verification_base_url("http://localhost:8501") == "http://localhost:8501"
+
+
+def test_qr_png_and_image_normalization():
+    qr_image = create_qr_png("https://example.org/verify?token=abc")
+    assert qr_image.startswith(b"\x89PNG\r\n\x1a\n")
+
+    source = BytesIO()
+    Image.new("RGB", (20, 10), "white").save(source, format="JPEG")
+    normalized = normalize_image(source.getvalue())
+    with Image.open(BytesIO(normalized)) as image:
+        assert image.format == "PNG"
+        assert image.size == (20, 10)
+
+
+def test_missing_values_hide_entire_paragraphs_and_nan_is_missing():
+    values = resolve_row_values(
+        {"NOM": "SAMI", "CIN": float("nan")},
+        {"NOM": "NOM", "CIN": "CIN"},
+        {},
+        HIDE_MISSING_PARAGRAPHS_RULE,
+    )
+
+    rendered = render_template(
+        "<p>Nom : {{NOM}}</p><p>Carte d'identité : {{CIN}}</p>",
+        values,
+        hide_missing_paragraphs=True,
+    )
+
+    assert rendered == "<p>Nom : SAMI</p>"
+
+
+def test_template_values_are_escaped_before_html_rendering():
+    rendered = render_template("<p>{{NOM}}</p>", {"NOM": "<script>alert(1)</script>"})
+
+    assert rendered == "<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>"
+
+
+def test_template_html_sanitizer_keeps_formatting_and_removes_active_content():
+    sanitized = sanitize_template_html(
+        '<div style="text-align: center" onclick="run()">Bonjour <b>!</b></div>'
+        "<script>alert(1)</script><img src=x onerror=run()>"
+    )
+
+    assert sanitized == '<p style="text-align: center">Bonjour <b>!</b></p>'
+
+
+def test_pdf_renderer_preserves_basic_formatting_and_alignment():
+    paragraphs = pdf_service._html_to_paragraphs(
+        '<p style="text-align: center"><strong>Attestation</strong></p>',
+        "Helvetica",
+    )
+
+    assert len(paragraphs) == 1
+    assert paragraphs[0].style.alignment == 1
+    assert "<b>Attestation</b>" in paragraphs[0].text
+
+
 def test_quality_code_is_drawn_vertically_at_bottom_right():
     class RecordingCanvas:
         def __init__(self):
@@ -153,6 +252,48 @@ def test_quality_code_is_added_to_each_pdf_output(tmp_path, monkeypatch):
     assert preview.startswith(b"%PDF")
     assert combined_path.is_file()
     assert drawn_codes == ["Q-2026", "Q-2026", "Q-2026"]
+
+
+def test_pdf_includes_number_and_all_configured_images(tmp_path, monkeypatch):
+    monkeypatch.setattr(pdf_service, "register_font", lambda: "Helvetica")
+    image_path = tmp_path / "asset.png"
+    Image.new("RGBA", (30, 20), (0, 0, 0, 128)).save(image_path)
+    pdf_path = tmp_path / "attestation.pdf"
+
+    pdf_service.generate_pdf(
+        "<p>Attestation de test</p>",
+        pdf_path,
+        serial_number="ATT-2026-000001",
+        logo_path=image_path,
+        signature_path=image_path,
+        stamp_path=image_path,
+        qr_url="https://example.org/verify?token=abc",
+    )
+
+    page = PdfReader(str(pdf_path)).pages[0]
+    assert "ATT-2026-000001" in page.extract_text()
+    assert len(page.images) >= 1
+
+
+def test_combining_pdf_files_keeps_pages_and_generated_numbers(tmp_path, monkeypatch):
+    monkeypatch.setattr(pdf_service, "register_font", lambda: "Helvetica")
+    pdf_paths = []
+    for serial_number in ("ATT-2026-000001", "ATT-2026-000002"):
+        path = tmp_path / f"{serial_number}.pdf"
+        pdf_service.generate_pdf(
+            "<p>Attestation</p>",
+            path,
+            serial_number=serial_number,
+        )
+        pdf_paths.append(path)
+
+    combined_path = tmp_path / "combined.pdf"
+    pdf_service.combine_pdf_files(pdf_paths, combined_path)
+    pages = PdfReader(str(combined_path)).pages
+
+    assert len(pages) == 2
+    assert "ATT-2026-000001" in pages[0].extract_text()
+    assert "ATT-2026-000002" in pages[1].extract_text()
 
 
 def test_template_uses_matching_sheet_or_single_sheet_fallback():

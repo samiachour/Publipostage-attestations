@@ -1,5 +1,7 @@
 import json
+import secrets
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +41,24 @@ def init_db() -> None:
             combined_pdf_path TEXT,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+
+        CREATE TABLE IF NOT EXISTS app_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS issued_attestations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            template_id INTEGER,
+            template_name TEXT NOT NULL,
+            issue_year INTEGER NOT NULL,
+            sequence_number INTEGER NOT NULL,
+            serial_number TEXT NOT NULL UNIQUE,
+            verification_token TEXT NOT NULL UNIQUE,
+            status TEXT NOT NULL DEFAULT 'pending',
+            issued_at TEXT,
+            UNIQUE(issue_year, sequence_number)
+        );
         """
     )
     conn.close()
@@ -68,6 +88,24 @@ def get_template_settings(template_id: int) -> dict[str, Any]:
         return {}
 
 
+def get_app_setting(key: str, default: str = "") -> str:
+    conn = get_connection()
+    row = conn.execute("SELECT value FROM app_settings WHERE key = ?", (key,)).fetchone()
+    conn.close()
+    return row["value"] if row is not None else default
+
+
+def set_app_setting(key: str, value: str) -> None:
+    conn = get_connection()
+    conn.execute(
+        """INSERT INTO app_settings (key, value) VALUES (?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value""",
+        (key, value),
+    )
+    conn.commit()
+    conn.close()
+
+
 def save_template(
     name: str,
     kind: str,
@@ -94,6 +132,70 @@ def save_template(
     conn.commit()
     conn.close()
     return result_id
+
+
+def issue_attestation(template_id: int, template_name: str) -> dict[str, Any]:
+    issue_year = datetime.now().year
+    conn = get_connection()
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            """SELECT COALESCE(MAX(sequence_number), 0) + 1
+               FROM issued_attestations WHERE issue_year = ?""",
+            (issue_year,),
+        ).fetchone()
+        sequence_number = int(row[0])
+        serial_number = f"ATT-{issue_year}-{sequence_number:06d}"
+        verification_token = secrets.token_urlsafe(32)
+        cursor = conn.execute(
+            """INSERT INTO issued_attestations
+               (template_id, template_name, issue_year, sequence_number,
+                serial_number, verification_token)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (
+                template_id,
+                template_name,
+                issue_year,
+                sequence_number,
+                serial_number,
+                verification_token,
+            ),
+        )
+        attestation_id = int(cursor.lastrowid)
+    row = conn.execute(
+        """SELECT id, template_id, template_name, issue_year, sequence_number,
+                  serial_number, verification_token, status, issued_at
+           FROM issued_attestations WHERE id = ?""",
+        (attestation_id,),
+    ).fetchone()
+    conn.close()
+    return dict(row)
+
+
+def mark_attestation_issued(attestation_id: int) -> None:
+    conn = get_connection()
+    cursor = conn.execute(
+        """UPDATE issued_attestations
+           SET status = 'issued', issued_at = CURRENT_TIMESTAMP
+           WHERE id = ?""",
+        (attestation_id,),
+    )
+    conn.commit()
+    conn.close()
+    if cursor.rowcount != 1:
+        raise ValueError(f"Attestation introuvable : {attestation_id}")
+
+
+def get_verification_record(verification_token: str) -> sqlite3.Row | None:
+    conn = get_connection()
+    row = conn.execute(
+        """SELECT serial_number, template_name, issued_at
+           FROM issued_attestations
+           WHERE verification_token = ? AND status = 'issued'""",
+        (verification_token,),
+    ).fetchone()
+    conn.close()
+    return row
 
 
 def delete_template(template_id: int) -> None:

@@ -27,9 +27,12 @@ pages = {
     ],
     "Publipostage": [
         st.Page("app_pages/templates.py", title="Gestion des modèles", icon=":material/library_books:", url_path="templates"),
-        st.Page("app_pages/mapping.py", title="Configuration", icon=":material/tune:", url_path="mapping"),
         st.Page("app_pages/preview.py", title="Prévisualisation", icon=":material/preview:", url_path="preview"),
         st.Page("app_pages/generate.py", title="Génération PDF", icon=":material/picture_as_pdf:", url_path="generate"),
+        st.Page("app_pages/settings.py", title="Paramètres", icon=":material/settings:", url_path="settings"),
+    ],
+    "Vérification": [
+        st.Page("app_pages/verify.py", title="Vérifier une attestation", icon=":material/verified:", url_path="verify"),
     ],
     "Suivi": [
         st.Page("app_pages/history.py", title="Historique", icon=":material/history:", url_path="history"),
